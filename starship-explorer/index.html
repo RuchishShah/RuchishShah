@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Starship Explorer — interactive 3D cutaway</title>
+    <meta
+      name="description"
+      content="An interactive 3D model of SpaceX's Starship and Super Heavy, built from publicly available information. Explore every major part, cut the vehicle open, and compare Block 1, 2 and 3."
+    />
+    <meta name="color-scheme" content="dark" />
+    <link rel="stylesheet" href="./styles/main.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%9A%80%3C/text%3E%3C/svg%3E"
+    />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three/three.module.js",
+          "three/addons/": "./vendor/three/addons/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <div>
+            <h1>Starship Explorer</h1>
+            <p>Interactive 3D model · built from public information</p>
+          </div>
+        </div>
+
+        <div class="version-switch" role="tablist" aria-label="Vehicle generation">
+          <!-- populated by ui.js -->
+        </div>
+
+        <div class="topbar-actions">
+          <button class="ghost-btn" id="btn-sources" type="button">Sources</button>
+          <button class="ghost-btn" id="btn-help" type="button" aria-keyshortcuts="?">Help</button>
+          <button class="ghost-btn only-mobile" id="btn-parts" type="button">Parts</button>
+        </div>
+      </header>
+
+      <main class="stage">
+        <aside class="panel panel-left" id="panel-parts" aria-label="Parts list">
+          <div class="panel-head">
+            <h2>Components</h2>
+            <button class="icon-btn only-mobile" data-close="panel-parts" aria-label="Close">×</button>
+          </div>
+          <div class="part-list" id="part-list"></div>
+          <p class="panel-foot">
+            Click a part in the 3D view or in this list. Internal parts appear when
+            <strong>Cutaway</strong> is on.
+          </p>
+        </aside>
+
+        <div class="viewport" id="viewport">
+          <div class="hud hud-topleft">
+            <div class="readout" id="readout"></div>
+          </div>
+          <div class="loading" id="loading">
+            <div class="loading-inner">
+              <div class="spinner" aria-hidden="true"></div>
+              <p>Building the vehicle…</p>
+            </div>
+          </div>
+          <div class="boot-error" id="boot-error" hidden>
+            <div>
+              <h2>Could not start the 3D view</h2>
+              <p id="boot-error-msg">
+                This page needs a browser with WebGL 2 enabled. Try a different browser, or
+                enable hardware acceleration and reload.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <aside class="panel panel-right" id="panel-info" aria-label="Part information">
+          <div class="panel-head">
+            <h2 id="info-title">Vehicle</h2>
+            <button class="icon-btn only-mobile" data-close="panel-info" aria-label="Close">×</button>
+          </div>
+          <div class="info-body" id="info-body"></div>
+        </aside>
+      </main>
+
+      <footer class="controlbar">
+        <div class="control-group" id="view-presets" role="group" aria-label="Camera presets"></div>
+
+        <div class="control-group">
+          <label class="toggle">
+            <input type="checkbox" id="tg-cutaway" />
+            <span>Cutaway</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="tg-labels" />
+            <span>Labels</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="tg-engines" />
+            <span>Engines lit</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="tg-scale" checked />
+            <span>Scale ref</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="tg-spin" />
+            <span>Auto-rotate</span>
+          </label>
+        </div>
+
+        <div class="control-group slider-group">
+          <label for="sl-explode">Exploded</label>
+          <input type="range" id="sl-explode" min="0" max="100" value="0" />
+          <output id="out-explode">0%</output>
+        </div>
+
+        <div class="control-group">
+          <button class="primary-btn" id="btn-separate" type="button">Hot-stage separation</button>
+          <button class="ghost-btn" id="btn-reset" type="button">Reset</button>
+        </div>
+      </footer>
+    </div>
+
+    <div class="modal" id="modal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="panel-head">
+          <h2 id="modal-title">About</h2>
+          <button class="icon-btn" id="modal-close" aria-label="Close">×</button>
+        </div>
+        <div id="modal-body"></div>
+      </div>
+    </div>
+
+    <script type="module">
+      import './src/main.js';
+    </script>
+    <script>
+      // If the module never boots (no WebGL, blocked CDN), surface it instead of
+      // leaving the user on an empty spinner.
+      setTimeout(() => {
+        if (!document.body.dataset.booted) {
+          document.getElementById('loading')?.setAttribute('hidden', '');
+          document.getElementById('boot-error')?.removeAttribute('hidden');
+        }
+      }, 12000);
+      window.addEventListener('error', (e) => {
+        if (document.body.dataset.booted) return;
+        const msg = document.getElementById('boot-error-msg');
+        if (msg && e.message) msg.textContent = e.message;
+        document.getElementById('loading')?.setAttribute('hidden', '');
+        document.getElementById('boot-error')?.removeAttribute('hidden');
+      });
+    </script>
+  </body>
+</html>
