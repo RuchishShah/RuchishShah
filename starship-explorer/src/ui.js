@@ -1,4 +1,4 @@
-import { PARTS, VERSIONS, SOURCES, VIEWS } from './data/vehicle.js';
+import { PARTS, VERSIONS, SOURCES, VIEWS, LAST_VERIFIED } from './data/vehicle.js';
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, text) => {
@@ -62,8 +62,11 @@ export function createUI(handlers) {
         for (const p of inStage.filter((x) => x.group === group)) {
           const b = el('button', 'part-item');
           b.type = 'button';
+          b.role = 'option';
+          b.tabIndex = -1;
           b.dataset.part = p.id;
           b.dataset.internal = String(!!p.internal);
+          b.setAttribute('aria-selected', String(p.id === selectedId));
           b.setAttribute('aria-current', String(p.id === selectedId));
           b.appendChild(el('span', 'dot'));
           b.appendChild(el('span', null, resolveLabel(p, version)));
@@ -77,9 +80,46 @@ export function createUI(handlers) {
 
   function setSelected(id) {
     for (const b of listEl.querySelectorAll('.part-item')) {
-      b.setAttribute('aria-current', String(b.dataset.part === id));
+      const on = b.dataset.part === id;
+      b.setAttribute('aria-current', String(on));
+      b.setAttribute('aria-selected', String(on));
+      if (on) {
+        listEl.setAttribute('aria-activedescendant', b.id || (b.id = `part-opt-${id}`));
+        b.scrollIntoView({ block: 'nearest' });
+      }
     }
   }
+
+  /**
+   * Arrow-key navigation over the component list. The 3D view cannot be driven
+   * by keyboard in any meaningful way, so the list is the accessible route to
+   * every part — it has to work properly.
+   */
+  listEl.addEventListener('keydown', (e) => {
+    const items = [...listEl.querySelectorAll('.part-item')];
+    if (!items.length) return;
+    const current = items.findIndex((b) => b.getAttribute('aria-current') === 'true');
+    let next = null;
+
+    switch (e.key) {
+      case 'ArrowDown': next = Math.min(items.length - 1, current + 1); break;
+      case 'ArrowUp': next = Math.max(0, current - 1); break;
+      case 'Home': next = 0; break;
+      case 'End': next = items.length - 1; break;
+      case 'Enter':
+      case ' ':
+        if (current >= 0) {
+          e.preventDefault();
+          handlers.onSelect(items[current].dataset.part);
+        }
+        return;
+      default:
+        return;
+    }
+    e.preventDefault();
+    if (next === -1) next = 0;
+    handlers.onSelect(items[next].dataset.part);
+  });
 
   function setActiveVersion(id) {
     for (const b of versionBar.querySelectorAll('button')) {
@@ -150,6 +190,13 @@ export function createUI(handlers) {
     const rows = typeof p.specs === 'function' ? p.specs(version) : p.specs || [];
     if (rows.length) infoBody.appendChild(specTable(rows));
 
+    if (p.diagram === 'ffsc') {
+      const fig = document.createElement('figure');
+      fig.className = 'diagram';
+      fig.innerHTML = ffscDiagram();
+      infoBody.appendChild(fig);
+    }
+
     if (p.internal) {
       const hint = el('div', 'hint');
       hint.innerHTML = 'This part sits inside the hull — it is only drawn while <strong>Cutaway</strong> is on.';
@@ -175,12 +222,37 @@ export function createUI(handlers) {
   const modalTitle = $('#modal-title');
   const modalBody = $('#modal-body');
 
+  let lastFocus = null;
+
   function openModal(title, html) {
+    lastFocus = document.activeElement;
     modalTitle.textContent = title;
     modalBody.innerHTML = html;
     modal.hidden = false;
+    $('#modal-close').focus();
   }
-  const closeModal = () => (modal.hidden = true);
+
+  const closeModal = () => {
+    modal.hidden = true;
+    lastFocus?.focus?.();
+    lastFocus = null;
+  };
+
+  // keep Tab inside the dialog while it is open
+  modal.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const focusable = modal.querySelectorAll('button, [href], input, select, textarea');
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
   $('#modal-close').addEventListener('click', closeModal);
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeModal();
@@ -236,9 +308,11 @@ export function createUI(handlers) {
         never formally published are shown with a “≈”.</p>
        <ul>${SOURCES.map((s) => `<li><a href="${s.url}" target="_blank" rel="noopener">${s.label}</a></li>`).join('')}</ul>
        <h3>Note</h3>
-       <p>Starship is an actively evolving vehicle and public figures shift between test flights.
-       Treat these as best published values at the time of writing, not certified specifications.
-       This project is not affiliated with or endorsed by SpaceX.</p>`
+       <p>Figures last checked against these sources in <strong>${LAST_VERIFIED}</strong>.
+       Starship is an actively evolving vehicle and public numbers shift between test flights, so
+       treat these as the best published values at that date rather than certified specifications.
+       If something here has gone stale, corrections are welcome.</p>
+       <p>This project is not affiliated with or endorsed by SpaceX.</p>`
     )
   );
 
@@ -255,7 +329,19 @@ export function createUI(handlers) {
     b.addEventListener('click', () => openPanel(b.dataset.close, false));
   }
 
+  /* -------------------------------------------------------------- toast --- */
+  const toastEl = $('#toast');
+  let toastTimer = null;
+
+  function notify(message, ms = 5200) {
+    toastEl.textContent = message;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toastEl.hidden = true), ms);
+  }
+
   return {
+    notify,
     renderPartList,
     setSelected,
     setActiveVersion,
@@ -267,6 +353,73 @@ export function createUI(handlers) {
     openInfoDrawer: () => openPanel('panel-info', true),
     resolveLabel,
   };
+}
+
+/**
+ * Flow diagram of the full-flow staged combustion cycle.
+ *
+ * The point the picture has to make is the one that distinguishes Raptor: both
+ * propellants pass through a preburner and reach the chamber as gas, and no
+ * turbine exhaust is thrown away. Drawn inline so it inherits the panel theme
+ * and needs no assets.
+ */
+function ffscDiagram() {
+  const ox = '#6fc3ff';
+  const fu = '#ffb45c';
+  const box = (x, y, w, h, label, sub, stroke) => `
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4"
+          fill="rgba(255,255,255,0.04)" stroke="${stroke}" stroke-width="1"/>
+    <text x="${x + w / 2}" y="${y + (sub ? 15 : h / 2 + 4)}" class="d-lbl">${label}</text>
+    ${sub ? `<text x="${x + w / 2}" y="${y + 28}" class="d-sub">${sub}</text>` : ''}`;
+
+  const arrow = (x1, y1, x2, y2, stroke, dashed) => `
+    <path d="M${x1} ${y1} L${x2} ${y2}" stroke="${stroke}" stroke-width="1.6"
+          fill="none" marker-end="url(#dArrow)" ${dashed ? 'stroke-dasharray="3 3"' : ''}/>`;
+
+  return `
+  <svg viewBox="0 0 300 236" role="img" aria-label="Full-flow staged combustion cycle: liquid oxygen and liquid methane each pass through their own turbopump and preburner, and both fully gasified streams meet in the main combustion chamber."
+       xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="dArrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+        <path d="M0 0 L8 4 L0 8 z" fill="currentColor"/>
+      </marker>
+    </defs>
+    <style>
+      .d-lbl { font: 600 10.5px var(--font); fill: #dbe5f0; text-anchor: middle; }
+      .d-sub { font: 9px var(--font); fill: #8b98a8; text-anchor: middle; }
+    </style>
+
+    ${box(6, 6, 128, 22, 'LIQUID OXYGEN', null, ox)}
+    ${box(166, 6, 128, 22, 'LIQUID METHANE', null, fu)}
+
+    ${box(6, 52, 128, 36, 'LOX turbopump', 'driven by ox-rich gas', ox)}
+    ${box(166, 52, 128, 36, 'CH₄ turbopump', 'driven by fuel-rich gas', fu)}
+
+    ${box(6, 112, 128, 36, 'Oxygen-rich', 'preburner', ox)}
+    ${box(166, 112, 128, 36, 'Fuel-rich', 'preburner', fu)}
+
+    ${box(56, 176, 188, 36, 'Main combustion chamber', 'both streams arrive as gas', '#9fb4c8')}
+
+    <g color="${ox}">
+      ${arrow(70, 28, 70, 50, ox)}
+      ${arrow(70, 88, 70, 110, ox)}
+      ${arrow(70, 148, 110, 174, ox)}
+    </g>
+    <g color="${fu}">
+      ${arrow(230, 28, 230, 50, fu)}
+      ${arrow(230, 88, 230, 110, fu)}
+      ${arrow(230, 148, 190, 174, fu)}
+    </g>
+
+    <!-- each preburner's hot gas is what spins its own turbine -->
+    <g color="${ox}">${arrow(20, 112, 20, 90, ox, true)}</g>
+    <g color="${fu}">${arrow(280, 112, 280, 90, fu, true)}</g>
+  </svg>
+  <figcaption>
+    Each propellant drives its own turbopump and then continues into the chamber — <em>no turbine
+    exhaust is dumped overboard</em>. Burning all of both flows lets the turbines run cool, which
+    is what allows the ≈330 bar chamber pressure.
+  </figcaption>`;
 }
 
 function keyRow(key, label) {

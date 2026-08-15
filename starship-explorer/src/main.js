@@ -28,8 +28,11 @@ buildTextures();
 
 await say('Building the vehicle…');
 
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 const viewport = document.getElementById('viewport');
 const viewer = createViewer(viewport);
+if (reducedMotion) viewer.setTweenScale(0.15);
 
 /* ------------------------------------------------------------------ state -- */
 
@@ -405,7 +408,7 @@ tgScale.addEventListener('change', () => {
   viewer.grid.visible = tgScale.checked;
 });
 tgSpin.addEventListener('change', () => (viewer.controls.autoRotate = tgSpin.checked));
-viewer.controls.autoRotateSpeed = 0.5;
+viewer.controls.autoRotateSpeed = reducedMotion ? 0.2 : 0.5;
 
 slExplode.addEventListener('input', () => {
   const t = Number(slExplode.value) / 100;
@@ -437,6 +440,7 @@ for (const [id, tier] of Object.entries(TIERS)) {
 }
 selQuality.value = quality.id;
 selQuality.addEventListener('change', async () => {
+  perfChecked = true; // the user has chosen; stop auto-adjusting
   const previousTexture = quality.texture;
   setQuality(selQuality.value);
   viewer.applyQuality();
@@ -521,6 +525,36 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+/* ------------------------------------------------- adaptive quality drop --- */
+
+// Mid-range phones can pick a tier their GPU cannot actually sustain. Watch the
+// real frame time and step down once rather than letting the app crawl.
+const DOWNGRADE = { ultra: 'high', high: 'balanced', balanced: 'fast' };
+let slowFrames = 0;
+let perfChecked = false;
+let warmup = 0;
+
+function watchPerformance(dt) {
+  if (perfChecked) return;
+  // ignore the first couple of seconds: shader compilation dominates
+  if (warmup < 2.5) {
+    warmup += dt;
+    return;
+  }
+  slowFrames = dt > 0.055 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+  if (slowFrames < 180) return;
+
+  perfChecked = true;
+  const next = DOWNGRADE[quality.id];
+  if (!next) return;
+  setQuality(next);
+  selQuality.value = next;
+  viewer.applyQuality();
+  rebuild();
+  updateReadout();
+  ui.notify(`Rendering was struggling, so quality dropped to ${TIERS[next].label}.`);
+}
+
 /* ------------------------------------------------------------------ loop -- */
 
 const clock = new THREE.Clock();
@@ -547,6 +581,7 @@ function animate() {
     syncLabelPositions();
   }
 
+  watchPerformance(dt);
   stack.updatePlumes(dt);
   viewer.updateTween(dt);
   // drop the ground away when the camera goes under the vehicle

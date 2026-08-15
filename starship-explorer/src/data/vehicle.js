@@ -122,7 +122,7 @@ export const VERSIONS = {
       thrust: 80.8,
       engines: 33,
       engineName: 'Raptor 3',
-      engineThrust: 280,
+      engineThrust: 250,
       gridFins: 3,
       gridFinSpan: 6.1,
       gridFinApprox: true,
@@ -150,6 +150,51 @@ export const VERSIONS = {
 };
 
 export const DEFAULT_VERSION = 'v3';
+
+/**
+ * Raptor generations. Raptor is the first full-flow staged combustion engine to
+ * fly: two preburners gasify *all* of both propellants before they reach the
+ * main chamber, so the turbines run cooler and nothing is dumped overboard.
+ */
+export const RAPTOR = {
+  1: {
+    name: 'Raptor 1',
+    thrust: 185,
+    chamber: 250,
+    isp: 350,
+    mass: 2080,
+    length: 3.1,
+    diameter: 1.3,
+    tvc: 'Hydraulic',
+  },
+  2: {
+    name: 'Raptor 2',
+    thrust: 230,
+    chamber: 300,
+    isp: 347,
+    mass: 1630,
+    length: 3.1,
+    diameter: 1.3,
+    tvc: 'Electric',
+  },
+  3: {
+    name: 'Raptor 3',
+    thrust: 250,
+    chamber: 330,
+    isp: 350,
+    mass: 1525,
+    length: 3.1,
+    diameter: 1.3,
+    tvc: 'Electric',
+    note: 'Up to 280 tf demonstrated on the test stand',
+  },
+};
+
+/** Which Raptor generation a version flies. */
+export const raptorGen = (v) => (v.booster.engineName.includes('3') ? 3 : 2);
+
+/** Shown in the Sources dialog so readers can judge how stale the figures are. */
+export const LAST_VERIFIED = '2026-08';
 
 /**
  * Part catalogue. `id` matches the id stamped onto mesh userData by the model
@@ -339,13 +384,20 @@ export const PARTS = [
       'Three gimballing Raptors at the centre of the engine bay. Their compact bells survive ' +
       'atmospheric flight, so these are the engines that perform the landing flip and burn. ' +
       'They are the only ship engines that can be relit in the atmosphere.',
-    specs: (v) => [
-      ['Count', `${v.ship.seaLevel}`],
-      ['Type', v.ship.engineName.split(' / ')[0]],
-      ['Cycle', 'Full-flow staged combustion'],
-      ['Gimbal', 'Yes — used for landing control'],
-      ['Propellants', 'Sub-cooled CH₄ / LOX'],
-    ],
+    specs: (v) => {
+      const r = RAPTOR[raptorGen(v)];
+      return [
+        ['Count', `${v.ship.seaLevel}`],
+        ['Type', r.name],
+        ['Cycle', 'Full-flow staged combustion'],
+        ['Thrust each', `≈${r.thrust} tf at sea level`],
+        ['Chamber pressure', `≈${r.chamber} bar`],
+        ['Specific impulse', `≈${r.isp} s (sea level)`],
+        ['Gimbal', `${r.tvc} TVC, ±15°`],
+        ['Propellants', 'Sub-cooled CH₄ / LOX at 3.6 : 1'],
+      ];
+    },
+    diagram: 'ffsc',
   },
   {
     id: 'ship-engines-vac',
@@ -363,6 +415,62 @@ export const PARTS = [
       ['Gimbal', 'No — fixed mount'],
       ['Ship total thrust', `${v.ship.thrustApprox ? '≈' : ''}${v.ship.thrust} MN`],
       ['Planned upgrade', '6 vacuum engines (9 total) on later Block 3'],
+    ],
+  },
+
+  {
+    id: 'ship-bulkhead',
+    stage: 'ship',
+    label: 'Common bulkhead',
+    group: 'Propellant',
+    internal: true,
+    blurb:
+      'One shared dome between the LOX and methane tanks instead of two separate ends with a ' +
+      'gap. It removes a whole bulkhead and several metres of vehicle, but the wall now has ' +
+      'liquid oxygen at −183 °C on one face and liquid methane at −162 °C on the other, and it ' +
+      'has to carry the pressure difference between the two tanks in both directions.',
+    specs: () => [
+      ['Separates', 'CH₄ (above) from LOX (below)'],
+      ['Shape', 'Elliptical dome, Block 2 onward'],
+      ['ΔT across it', '≈21 °C between propellants'],
+      ['Saves', 'One dome plus the intertank gap'],
+    ],
+  },
+  {
+    id: 'ship-rcs',
+    stage: 'ship',
+    label: 'Hot-gas thrusters',
+    group: 'Propulsion',
+    internal: false,
+    blurb:
+      'Attitude control in vacuum. Early prototypes used cold gas — nitrogen simply blown out of ' +
+      'a nozzle — but that is weak and needs its own tank. These burn gaseous methane and oxygen ' +
+      'tapped from the main tanks instead, which is roughly five times more efficient and reuses ' +
+      'propellant the vehicle already carries.',
+    specs: () => [
+      ['Propellant', 'Gaseous CH₄ / LOX (methalox)'],
+      ['Specific impulse', '≈300 s, against ≈60 s for cold gas'],
+      ['Replaced', 'Cold-gas nitrogen thrusters'],
+      ['Used for', 'Coast attitude, roll control, flip entry'],
+    ],
+  },
+  {
+    id: 'ship-pressurisation',
+    stage: 'ship',
+    label: 'Autogenous pressurisation',
+    group: 'Propellant',
+    internal: true,
+    blurb:
+      'As propellant drains, something has to fill the space or the tank collapses. Most rockets ' +
+      'carry high-pressure helium to do it. Starship instead taps hot gas from the engines — ' +
+      'gasified methane into the methane tank, gasified oxygen into the LOX tank. No helium, no ' +
+      'COPVs full of it, and nothing that can run out independently of the propellant.',
+    specs: () => [
+      ['Method', 'Autogenous — self-pressurising'],
+      ['CH₄ tank', 'Pressurised with gaseous methane'],
+      ['LOX tank', 'Pressurised with gaseous oxygen'],
+      ['Source', 'Tapped hot from the engine powerhead'],
+      ['Eliminates', 'Helium and its storage bottles'],
     ],
   },
 
@@ -479,14 +587,20 @@ export const PARTS = [
       'Thirty-three Raptors in three rings: an inner triangle of 3, a middle ring of 10, and an ' +
       'outer ring of 20. The inner 13 gimbal; the outer 20 are fixed. Only the centre 3 stay lit ' +
       'through hot staging, and only those 3 relight for the boostback and landing burns.',
-    specs: (v) => [
-      ['Count', `${v.booster.engines}`],
-      ['Type', v.booster.engineName],
-      ['Arrangement', '3 centre + 10 middle + 20 outer'],
-      ['Gimballing', '13 (centre + middle rings)'],
-      ['Thrust each', `≈${v.booster.engineThrust} tf at sea level`],
-      ['Total thrust', `${v.booster.thrustApprox ? '≈' : ''}${v.booster.thrust} MN`],
-    ],
+    specs: (v) => {
+      const r = RAPTOR[raptorGen(v)];
+      return [
+        ['Count', `${v.booster.engines}`],
+        ['Type', r.name],
+        ['Arrangement', '3 centre + 10 middle + 20 outer'],
+        ['Gimballing', `13 (centre + middle rings), ${r.tvc.toLowerCase()} TVC`],
+        ['Thrust each', `≈${r.thrust} tf at sea level`],
+        ['Chamber pressure', `≈${r.chamber} bar`],
+        ['Engine mass', `≈${r.mass.toLocaleString('en-US')} kg`],
+        ['Total thrust', `${v.booster.thrustApprox ? '≈' : ''}${v.booster.thrust} MN`],
+      ];
+    },
+    diagram: 'ffsc',
   },
   {
     id: 'aft-skirt',
@@ -539,6 +653,60 @@ export const PARTS = [
     ],
   },
 ];
+
+PARTS.push(
+  {
+    id: 'booster-bulkhead',
+    stage: 'booster',
+    label: 'Common bulkhead',
+    group: 'Propellant',
+    internal: true,
+    blurb:
+      'The shared dome between the booster\'s LOX and methane tanks. Same trick as on the ship ' +
+      'and the same problem: one wall, cryogenic oxygen on one side, cryogenic methane on the ' +
+      'other, carrying pressure in both directions.',
+    specs: () => [
+      ['Separates', 'LOX (above) from CH₄ (below)'],
+      ['Penetrated by', 'The LOX downcomer tunnel'],
+      ['Shape', 'Elliptical dome'],
+    ],
+  },
+  {
+    id: 'booster-rcs',
+    stage: 'booster',
+    label: 'Hot-gas thrusters',
+    group: 'Propulsion',
+    internal: false,
+    blurb:
+      'Mounted near the top of the booster, where a long moment arm makes them effective. They ' +
+      'flip the booster around after separation for the boostback burn and hold attitude through ' +
+      'the coast — the job cold-gas nitrogen thrusters were too weak to do well on a vehicle ' +
+      'this large.',
+    specs: () => [
+      ['Propellant', 'Gaseous CH₄ / LOX'],
+      ['Position', 'Forward barrel, below the grid fins'],
+      ['Used for', 'Post-separation flip, boostback attitude'],
+      ['Specific impulse', '≈300 s'],
+    ],
+  },
+  {
+    id: 'raceways',
+    stage: 'booster',
+    label: 'Raceways',
+    group: 'Structure',
+    internal: false,
+    blurb:
+      'The conduits running the length of the hull. Because the tank wall *is* the airframe, ' +
+      'there is no space between an inner structure and an outer skin to hide wiring in — so ' +
+      'power, data and pressurisation lines run outside in these covers, strapped down at ' +
+      'intervals and faired over.',
+    specs: () => [
+      ['Carries', 'Power, data, pressurant lines'],
+      ['Why external', 'The tank wall is the airframe — no interstitial space'],
+      ['Present on', 'Both stages'],
+    ],
+  }
+);
 
 export const PART_BY_ID = Object.fromEntries(PARTS.map((p) => [p.id, p]));
 

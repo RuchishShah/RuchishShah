@@ -61,8 +61,6 @@ export function buildShip(v) {
       body.add(frame);
     }
 
-    // leeward raceway carrying wiring and pressurant lines
-    body.add(raceway(bayBottom - 3, (skirtTop + bayBottom) / 2, Math.PI, pipe, { width: 0.6, depth: 0.28 }));
 
     // quick-disconnect / umbilical plate on the aft skirt
     body.add(panel(2.4, 1.8, Math.PI * 0.78, 3.4, dark, { depth: 0.2 }));
@@ -195,11 +193,20 @@ export function buildShip(v) {
     const bottom = dome(R - 0.12, 1.7, mat, -1);
     bottom.position.y = skirtTop;
     lox.add(bottom);
-    const bulkhead = dome(R - 0.12, 1.7, mat, 1);
-    bulkhead.position.y = loxTop;
-    lox.add(bulkhead);
   }
   root.add(lox);
+
+  const bulkhead = part('ship-bulkhead', { internal: true, explode: new THREE.Vector3(0, 3.5, 0) });
+  {
+    // one shared wall: LOX below, methane above
+    const d = dome(R - 0.12, 1.7, makePropellant('lox'), 1);
+    d.position.y = loxTop;
+    bulkhead.add(d);
+    const rim = cylinder(R - 0.1, R - 0.1, 0.3, MATERIALS.darkSteel());
+    rim.position.y = loxTop;
+    bulkhead.add(rim);
+  }
+  root.add(bulkhead);
 
   const ch4 = part('ship-ch4-tank', { internal: true, explode: new THREE.Vector3(0, 6, 0) });
   {
@@ -284,6 +291,59 @@ export function buildShip(v) {
   );
   shieldPlate.position.y = 5.9;
   body.add(shieldPlate);
+
+  /* ------------------------------------------------------------ raceways -- */
+  const conduit = part('raceways', { explode: new THREE.Vector3(-7, 0, 0) });
+  conduit.add(raceway(bayBottom - 3, (skirtTop + bayBottom) / 2, Math.PI, pipe, { width: 0.6, depth: 0.28 }));
+  root.add(conduit);
+
+  /* -------------------------------------------------- hot-gas RCS thrusters */
+  const rcs = part('ship-rcs', { explode: new THREE.Vector3(0, 6, 0) });
+  {
+    // forward cluster on the nose and an aft pair by the engine bay
+    for (const [y, azimuths] of [
+      [noseBase - 6.5, [Math.PI * 0.35, Math.PI * 1.65]],
+      [skirtTop + 1.6, [Math.PI * 0.45, Math.PI * 1.55]],
+    ]) {
+      for (const a of azimuths) {
+        const cluster = new THREE.Group();
+        for (const dy of [-0.55, 0.55]) {
+          const nozzle = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.1, 0.22, 0.42, 14, 1, true),
+            MATERIALS.engineHot()
+          );
+          nozzle.rotation.z = Math.PI / 2;
+          nozzle.position.set(0.22, dy, 0);
+          cluster.add(nozzle);
+        }
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.7, 0.85), dark);
+        cluster.add(housing);
+        cluster.position.set(Math.cos(a) * (R + 0.06), y, Math.sin(a) * (R + 0.06));
+        cluster.rotation.y = -a;
+        rcs.add(cluster);
+      }
+    }
+  }
+  root.add(rcs);
+
+  /* ------------------------------------------- autogenous pressurisation --- */
+  const press = part('ship-pressurisation', { internal: true, explode: new THREE.Vector3(0, 4, 0) });
+  {
+    // hot gas tapped at the engines and routed back up into each tank ullage
+    for (const [x, z] of ring(2, 3.6, Math.PI * 0.75)) {
+      const line = cylinder(0.13, 0.13, loxH + ch4H, pipe, { open: false, segments: 12 });
+      line.position.set(x, skirtTop + (loxH + ch4H) / 2, z);
+      press.add(line);
+    }
+    // diffusers spraying into the top of each tank
+    for (const y of [loxTop - 1.2, loxTop + ch4H - 1.2]) {
+      const diffuser = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.12, 6, 24), pipe);
+      diffuser.rotation.x = Math.PI / 2;
+      diffuser.position.y = y;
+      press.add(diffuser);
+    }
+  }
+  root.add(press);
 
   /* -------------------------------------------------------------- frost --- */
   // Cryogenic frost forms wherever propellant touches the wall, so the frost

@@ -236,6 +236,8 @@ export function createViewer(container) {
   // the last app-driven framing, kept so a layout change can re-fit; cleared as
   // soon as the user takes the camera over themselves
   let lastFrame = null;
+  // scaled down when the user prefers reduced motion, so camera moves are near-instant
+  let tweenScale = 1;
   controls.addEventListener('start', () => (lastFrame = null));
 
   const _corner = new THREE.Vector3();
@@ -297,7 +299,7 @@ export function createViewer(container) {
 
     tween = {
       t: 0,
-      duration,
+      duration: Math.max(duration * tweenScale, 0.001),
       fromPos: camera.position.clone(),
       toPos: to,
       fromTarget: controls.target.clone(),
@@ -345,6 +347,9 @@ export function createViewer(container) {
     frameBox,
     updateTween,
     resize,
+    setTweenScale(s) {
+      tweenScale = s;
+    },
 
     /** Re-read the quality tier: pixel ratio, shadow map, post-effect chain. */
     applyQuality() {

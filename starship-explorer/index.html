@@ -51,18 +51,18 @@
             <h2>Components</h2>
             <button class="icon-btn only-mobile" data-close="panel-parts" aria-label="Close">×</button>
           </div>
-          <div class="part-list" id="part-list"></div>
+          <div class="part-list" id="part-list" role="listbox" aria-label="Vehicle components" tabindex="0"></div>
           <p class="panel-foot">
             Click a part in the 3D view or in this list. Internal parts appear when
             <strong>Cutaway</strong> is on.
           </p>
         </aside>
 
-        <div class="viewport" id="viewport">
+        <div class="viewport" id="viewport" role="application" aria-label="3D vehicle view. Use the component list to select parts with the keyboard.">
           <div class="hud hud-topleft">
-            <div class="readout" id="readout"></div>
+            <div class="readout" id="readout" aria-hidden="true"></div>
           </div>
-          <div class="loading" id="loading">
+          <div class="loading" id="loading" role="status" aria-live="polite">
             <div class="loading-inner">
               <div class="spinner" aria-hidden="true"></div>
               <p>Building the vehicle…</p>
@@ -84,7 +84,7 @@
             <h2 id="info-title">Vehicle</h2>
             <button class="icon-btn only-mobile" data-close="panel-info" aria-label="Close">×</button>
           </div>
-          <div class="info-body" id="info-body"></div>
+          <div class="info-body" id="info-body" role="region" aria-live="polite" aria-atomic="false"></div>
         </aside>
       </main>
 
@@ -137,6 +137,8 @@
         </div>
       </footer>
     </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
     <div class="modal" id="modal" hidden>
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">

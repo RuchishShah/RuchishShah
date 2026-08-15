@@ -33,22 +33,30 @@ branch) and the app will be served at `https://<user>.github.io/<repo>/starship-
 | **Light** | Golden hour / midday / dawn / blue hour. The sun moves and the whole scene relights. |
 | **Quality** | Ultra / High / Balanced / Fast — mesh density, texture size, shadows, AO, bloom. Auto-picked from your device. |
 | **Labels** (`L`), **Engines lit** (`F`), **Scale ref** | 1.8 m human figure and a measurement grid. |
+| **Keyboard** | Tab to the component list, then `↑` `↓` `Home` `End` to walk every part with the camera following. |
 
 ## What is modelled
 
 **Starship (upper stage)** — nosecone, LOX and methane header tanks in the nose, payload bay with
-the PEZ-style Starlink dispenser slot, main methane and LOX tanks with a common bulkhead, the four
-downcomers, forward and aft flaps (windward on Block 1, leeward from Block 2), the hexagonal tile
-heat shield on the windward face, three sea-level Raptors and three Raptor Vacuums.
+the PEZ-style Starlink dispenser slot, main methane and LOX tanks, the common bulkhead between
+them, the four downcomers, the autogenous pressurisation system, forward and aft flaps (windward
+on Block 1, leeward from Block 2), the hexagonal tile heat shield on the windward face, hot-gas
+methalox RCS thrusters, three sea-level Raptors and three Raptor Vacuums.
 
 Both stages also carry the details that sell the scale: flap root chines, hydraulic gimbal
 actuators, external raceways with banding straps, umbilical and vent panels, pressurant bottles in
 the skirt, and cryogenic frost over the loaded tanks.
 
 **Super Heavy** — aft skirt and thrust puck, the 33-engine cluster in its 3 / 10 / 20 rings,
-methane and LOX tanks with the LOX downcomer running through the methane tank, grid fins (four at
-90° on Block 1/2, three in a "T" on Block 3), tower catch fittings, and the hot-stage section —
-a bolt-on ring on Block 1/2, an integrated vented lattice on Block 3.
+methane and LOX tanks with their common bulkhead and the LOX downcomer running through the methane
+tank, grid fins (four at 90° on Block 1/2, three in a "T" on Block 3), hot-gas thrusters, tower
+catch fittings, raceways, and the hot-stage section — a bolt-on ring on Block 1/2, an integrated
+vented lattice on Block 3.
+
+**Raptor** is modelled as real full-flow staged combustion hardware: an oxygen-rich preburner
+driving the LOX turbopump, a fuel-rich preburner driving the methane turbopump, hot-gas ducts into
+the injector dome, main valves, and the electric TVC actuators that replaced the hydraulic pack
+from Raptor 2. Selecting either engine cluster also draws the cycle as a flow diagram.
 
 ## Accuracy
 
@@ -83,6 +91,17 @@ highlights aligned to the rolling direction, which is what smears reflections on
 
 **Contact shading.** Ground-truth ambient occlusion (GTAO) with a ~1 m world-space radius seats
 parts into each other — between the 33 engine bells, under the grid fins, around the flap hinges.
+
+## Accessibility and performance
+
+The 3D view cannot be driven meaningfully by keyboard, so the component list is the accessible
+route to every part: it is a real listbox with arrow-key navigation, `aria-activedescendant`, and
+the camera following the cursor. Dialogs trap focus and restore it on close, `prefers-reduced-
+motion` shortens camera moves and slows auto-rotate, and there is a visible focus ring throughout.
+
+The renderer watches its own frame time. If a device sustains poor performance past the
+shader-compilation warm-up, the quality tier steps down once and says so — choosing a tier by hand
+disables that, on the assumption you meant it.
 
 ## How it is built
 

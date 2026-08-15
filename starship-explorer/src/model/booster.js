@@ -56,15 +56,6 @@ export function buildBooster(v) {
       body.add(frame);
     }
 
-    // external raceways carrying wiring and pressurant lines up the vehicle
-    body.add(raceway(barrelH - 2, (tankBottom + hotStageBottom) / 2, Math.PI * 0.28, pipe));
-    body.add(
-      raceway(barrelH - 2, (tankBottom + hotStageBottom) / 2, Math.PI * 0.72, pipe, {
-        width: 0.5,
-        depth: 0.24,
-      })
-    );
-
     // vent and access panels
     for (const a of [Math.PI * 0.1, Math.PI * 0.9, Math.PI * 1.45]) {
       body.add(panel(1.6, 1.2, a, tankBottom + 3.4, dark, { depth: 0.16 }));
@@ -147,11 +138,19 @@ export function buildBooster(v) {
     const bottom = dome(R - 0.12, 1.9, mat, -1);
     bottom.position.y = tankBottom;
     ch4.add(bottom);
-    const bulkhead = dome(R - 0.12, 1.9, mat, 1);
-    bulkhead.position.y = ch4Top;
-    ch4.add(bulkhead);
   }
   root.add(ch4);
+
+  const bulkhead = part('booster-bulkhead', { internal: true, explode: new THREE.Vector3(0, 3, 0) });
+  {
+    const d = dome(R - 0.12, 1.9, makePropellant('ch4'), 1);
+    d.position.y = ch4Top;
+    bulkhead.add(d);
+    const rim = cylinder(R - 0.1, R - 0.1, 0.3, dark);
+    rim.position.y = ch4Top;
+    bulkhead.add(rim);
+  }
+  root.add(bulkhead);
 
   const lox = part('booster-lox-tank', { internal: true, explode: new THREE.Vector3(0, 5, 0) });
   {
@@ -253,6 +252,39 @@ export function buildBooster(v) {
     hot.add(lip);
   }
   root.add(hot);
+
+  /* ------------------------------------------------------------ raceways -- */
+  const conduit = part('raceways', { explode: new THREE.Vector3(-8, 0, 0) });
+  {
+    const barrelH = hotStageBottom - tankBottom;
+    const mid = (tankBottom + hotStageBottom) / 2;
+    conduit.add(raceway(barrelH - 2, mid, Math.PI * 0.28, pipe));
+    conduit.add(raceway(barrelH - 2, mid, Math.PI * 0.72, pipe, { width: 0.5, depth: 0.24 }));
+  }
+  root.add(conduit);
+
+  /* -------------------------------------------------- hot-gas RCS thrusters */
+  const rcs = part('booster-rcs', { explode: new THREE.Vector3(0, 5, 0) });
+  {
+    // high on the barrel, where the moment arm about the centre of mass is longest
+    for (const a of [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]) {
+      const cluster = new THREE.Group();
+      for (const dy of [-0.5, 0.5]) {
+        const nozzle = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.1, 0.24, 0.46, 14, 1, true),
+          MATERIALS.engineHot()
+        );
+        nozzle.rotation.z = Math.PI / 2;
+        nozzle.position.set(0.24, dy, 0);
+        cluster.add(nozzle);
+      }
+      cluster.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.6, 0.9), dark));
+      cluster.position.set(Math.cos(a) * (R + 0.06), H - 11.5, Math.sin(a) * (R + 0.06));
+      cluster.rotation.y = -a;
+      rcs.add(cluster);
+    }
+  }
+  root.add(rcs);
 
   /* -------------------------------------------------------------- frost --- */
   const frost = new THREE.Group();

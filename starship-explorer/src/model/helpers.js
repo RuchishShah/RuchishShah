@@ -151,54 +151,107 @@ export function raptor({ vacuum = false, gen = 2, gimbal = false } = {}) {
   chamber.position.y = 0.31;
   g.add(chamber);
 
-  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.55, Math.max(14, es)), pipeMat);
-  head.position.y = 0.9;
-  g.add(head);
+  // injector dome sitting on top of the chamber
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.34, es, 12, 0, Math.PI * 2, 0, Math.PI / 2), hotMat);
+  dome.position.y = 0.62;
+  g.add(dome);
+
+  /* Full-flow staged combustion hardware: an oxygen-rich preburner driving the
+     LOX turbopump on one side, a fuel-rich preburner driving the methane
+     turbopump on the other, and two fat hot-gas ducts carrying both fully
+     gasified streams into the injector. Nothing is dumped overboard, which is
+     what separates this cycle from gas-generator engines. */
+  const powerhead = new THREE.Group();
+  powerhead.position.y = 0.95;
+
+  const turbopump = (angle, radius, tint) => {
+    const unit = new THREE.Group();
+    // pump volute
+    const volute = new THREE.Mesh(new THREE.SphereGeometry(radius, es, 12), tint);
+    volute.scale.y = 0.78;
+    unit.add(volute);
+    // preburner stacked above the pump it drives
+    const pb = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.62, radius * 0.72, 0.42, Math.max(12, es)),
+      hotMat
+    );
+    pb.position.y = radius * 0.72;
+    unit.add(pb);
+    // hot-gas duct sweeping down into the injector dome
+    const duct = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.42, radius * 0.42, 0.78, Math.max(10, es)),
+      tint
+    );
+    duct.position.set(-radius * 0.55, -0.34, 0);
+    duct.rotation.z = 0.62;
+    unit.add(duct);
+    // inlet elbow from the tank feed
+    const inlet = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.075, 6, 14, Math.PI / 2), tint);
+    inlet.position.set(radius * 0.55, 0.16, 0);
+    inlet.rotation.set(Math.PI / 2, 0, -0.4);
+    unit.add(inlet);
+
+    unit.position.set(Math.cos(angle) * 0.44, 0, Math.sin(angle) * 0.44);
+    unit.rotation.y = -angle;
+    return unit;
+  };
+
+  // the oxygen side runs richer and hotter, so it gets the heat-tinted metal
+  powerhead.add(turbopump(0.5, 0.26, hotMat));
+  powerhead.add(turbopump(0.5 + Math.PI, 0.24, pipeMat));
+
+  // main propellant valves
+  for (const ang of [1.9, 4.4]) {
+    const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.3, 12), pipeMat);
+    valve.position.set(Math.cos(ang) * 0.44, -0.2, Math.sin(ang) * 0.44);
+    powerhead.add(valve);
+  }
+  g.add(powerhead);
 
   if (gen >= 3) {
-    // Raptor 3 is smooth: an integrated shielding jacket, no exposed plumbing
+    // Raptor 3 deletes almost all external plumbing and shielding: the
+    // secondary flow paths are integrated into the castings, so what you see
+    // from outside is a smooth jacket rather than a nest of pipes.
     const jacket = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.4, 0.32, 0.78, Math.max(16, es)),
+      new THREE.CylinderGeometry(0.44, 0.36, 0.95, Math.max(20, es)),
       bellMat
     );
-    jacket.position.y = 0.74;
+    jacket.position.y = 0.95;
     g.add(jacket);
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.045, 6, Math.max(16, es)), pipeMat);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.05, 6, Math.max(18, es)), pipeMat);
     collar.rotation.x = Math.PI / 2;
-    collar.position.y = 1.1;
+    collar.position.y = 1.38;
     g.add(collar);
   } else {
-    // Raptor 2 turbopumps and lines hanging off the powerhead
-    for (const [ang, r] of [
-      [0.6, 0.2],
-      [2.7, 0.19],
-      [4.6, 0.17],
-    ]) {
-      const pump = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.42, 12), pipeMat);
-      pump.position.set(Math.cos(ang) * 0.42, 0.82, Math.sin(ang) * 0.42);
-      g.add(pump);
-      const line = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.8, 8), pipeMat);
-      line.position.set(Math.cos(ang) * 0.42, 0.35, Math.sin(ang) * 0.42);
+    // Raptor 2 wears its plumbing on the outside
+    for (const ang of [0.9, 2.5, 3.9, 5.6]) {
+      const line = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.95, 8), pipeMat);
+      line.position.set(Math.cos(ang) * 0.46, 0.5, Math.sin(ang) * 0.46);
+      line.rotation.z = Math.cos(ang) * 0.12;
       g.add(line);
     }
   }
 
   // gimbal mount stub
   const mount = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.5, 12), pipeMat);
-  mount.position.y = 1.35;
+  mount.position.y = 1.5;
   g.add(mount);
 
-  // hydraulic gimbal actuators — a big part of what the engine bay looks like
+  // Electric TVC actuators. Raptor 2 replaced the hydraulic pack with electric
+  // ones — lighter, fewer failure modes, no fluid to leak — which is why the
+  // vehicle carries the batteries it does.
   if (gimbal) {
     for (const ang of [0.9, 0.9 + (2 * Math.PI) / 3]) {
       const act = new THREE.Group();
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.85, 10), pipeMat);
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8), bellMat);
-      rod.position.y = -0.6;
-      act.add(barrel, rod);
-      act.position.set(Math.cos(ang) * 0.72, 0.95, Math.sin(ang) * 0.72);
-      act.rotation.z = Math.cos(ang) * -0.32;
-      act.rotation.x = Math.sin(ang) * 0.32;
+      const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.34, 12), MATERIALS.black());
+      motor.position.y = 0.42;
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.72, 10), pipeMat);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.55, 8), bellMat);
+      rod.position.y = -0.55;
+      act.add(motor, barrel, rod);
+      act.position.set(Math.cos(ang) * 0.76, 1.0, Math.sin(ang) * 0.76);
+      act.rotation.z = Math.cos(ang) * -0.3;
+      act.rotation.x = Math.sin(ang) * 0.3;
       g.add(act);
     }
   }
