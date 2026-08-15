@@ -54,6 +54,8 @@ export function buildStack(version) {
   };
   setInternalsVisible(false);
 
+  const frostGroups = [booster.userData.frost, ship.userData.frost].filter(Boolean);
+
   const shipBaseY = ship.position.y;
 
   const state = { explode: 0, separation: 0, liftoff: 0 };
@@ -98,7 +100,20 @@ export function buildStack(version) {
       state.liftoff = t;
       applyTransforms();
     },
+    /**
+     * Bounds of the vehicle itself. Deliberately excludes the plume cones and
+     * the scale figure, which otherwise drag the framing metres below ground.
+     */
+    contentBox(target = new THREE.Box3()) {
+      target.makeEmpty();
+      target.expandByObject(booster);
+      target.expandByObject(ship);
+      return target;
+    },
     setInternalsVisible,
+    setFrost(visible) {
+      for (const g of frostGroups) g.visible = visible;
+    },
     setPlumes: plumes.set,
     updatePlumes: plumes.update,
     dispose() {

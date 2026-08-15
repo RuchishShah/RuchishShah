@@ -42,7 +42,11 @@ select {
 #app {
   display: grid;
   grid-template-rows: auto 1fr auto;
-  height: 100dvh;
+  /* body is height:100% of the layout viewport; matching it exactly keeps the
+     canvas from overflowing behind the control bar on mobile */
+  height: 100%;
+  max-height: 100dvh;
+  overflow: hidden;
 }
 
 /* ------------------------------------------------------------------ top -- */
@@ -176,11 +180,14 @@ select {
   display: grid;
   grid-template-columns: var(--panel-w) 1fr var(--panel-w);
   min-height: 0;
+  overflow: hidden;
 }
 
 .viewport {
   position: relative;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   background: radial-gradient(ellipse at 50% 30%, #16233a 0%, #080c14 75%);
 }
 
@@ -548,9 +555,28 @@ kbd {
   color: var(--text);
 }
 
-.slider-group label {
+.slider-group label,
+.select-group label {
   font-size: 12px;
   color: var(--text-dim);
+}
+
+.select-group select {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2396a3b6' stroke-width='1.5'/%3E%3C/svg%3E")
+    no-repeat right 9px center;
+  border-radius: 7px;
+  padding: 6px 26px 6px 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.select-group select:hover {
+  color: var(--text);
+  background-color: rgba(255, 255, 255, 0.09);
 }
 
 .slider-group output {

@@ -1,6 +1,18 @@
 import * as THREE from 'three';
-import { MATERIALS, makeSteel, makePropellant } from './materials.js';
-import { R, part, cylinder, dome, raptor, gridFin, raceway, ring } from './helpers.js';
+import { MATERIALS, makeSteel, makePropellant, makeFrost } from './materials.js';
+import {
+  R,
+  part,
+  cylinder,
+  dome,
+  raptor,
+  gridFin,
+  raceway,
+  panel,
+  ring,
+  frostBands,
+} from './helpers.js';
+import { quality } from '../quality.js';
 
 /**
  * Super Heavy. Origin sits at the nozzle exit plane; +Y is up.
@@ -15,6 +27,7 @@ export function buildBooster(v) {
   const ARC = 2 * Math.PI * R;
   const dark = MATERIALS.darkSteel();
   const pipe = MATERIALS.plumbing();
+  const black = MATERIALS.black();
 
   /* ---------------------------------------------------------- geometry ---- */
   const skirtBottom = 1.3;
@@ -22,7 +35,7 @@ export function buildBooster(v) {
   const hotStageH = b.hotStage === 'integrated' ? 3.3 : 2.9;
   const hotStageBottom = H - hotStageH;
 
-  const tankSpan = hotStageBottom - tankBottom - 2.2; // leave room for the fwd dome
+  const tankSpan = hotStageBottom - tankBottom - 2.2;
   const ch4H = tankSpan * 0.434; // volume split follows the ~3.6:1 mass ratio
   const loxH = tankSpan * 0.566;
   const ch4Top = tankBottom + ch4H;
@@ -37,14 +50,28 @@ export function buildBooster(v) {
     body.add(barrel);
 
     // reinforcement frames at the grid fin and catch-fitting stations
-    for (const y of [H - 6.2, H - 8.6, tankBottom + 0.4]) {
+    for (const y of [H - 6.2, H - 8.6, ch4Top, tankBottom + 0.4]) {
       const frame = cylinder(R + 0.09, R + 0.09, 0.7, dark);
       frame.position.y = y;
       body.add(frame);
     }
 
-    // external raceway carrying wiring and pressurant lines up the vehicle
-    body.add(raceway(hotStageBottom - tankBottom - 2, (tankBottom + hotStageBottom) / 2, Math.PI * 0.28, pipe));
+    // external raceways carrying wiring and pressurant lines up the vehicle
+    body.add(raceway(barrelH - 2, (tankBottom + hotStageBottom) / 2, Math.PI * 0.28, pipe));
+    body.add(
+      raceway(barrelH - 2, (tankBottom + hotStageBottom) / 2, Math.PI * 0.72, pipe, {
+        width: 0.5,
+        depth: 0.24,
+      })
+    );
+
+    // vent and access panels
+    for (const a of [Math.PI * 0.1, Math.PI * 0.9, Math.PI * 1.45]) {
+      body.add(panel(1.6, 1.2, a, tankBottom + 3.4, dark, { depth: 0.16 }));
+    }
+    for (const [, , a] of ring(6, 1, 0.5)) {
+      body.add(panel(0.55, 0.55, a, loxTop - 2.5, black, { depth: 0.1 }));
+    }
 
     // forward dome, visible above the LOX tank
     const fwdDome = dome(R - 0.05, 2.6, makeSteel({ height: 3.4, arc: ARC }), 1);
@@ -76,8 +103,9 @@ export function buildBooster(v) {
 
     // pressurant bottles tucked inside the skirt
     for (const [x, z] of ring(6, R - 1.1, 0.3)) {
-      const copv = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 1.1, 6, 12), pipe);
+      const copv = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 1.1, 6, 14), pipe);
       copv.position.set(x, tankBottom - 1.4, z);
+      copv.castShadow = true;
       skirt.add(copv);
     }
   }
@@ -90,13 +118,13 @@ export function buildBooster(v) {
     const mountY = 2.2;
     // 3 gimballing centre engines
     for (const [x, z] of ring(3, 1.25, Math.PI / 2)) {
-      const e = raptor({ gen });
+      const e = raptor({ gen, gimbal: true });
       e.position.set(x, mountY, z);
       engines.add(e);
     }
     // 10 gimballing middle engines
     for (const [x, z] of ring(10, 2.62, 0.15)) {
-      const e = raptor({ gen });
+      const e = raptor({ gen, gimbal: quality.segments >= 128 });
       e.position.set(x, mountY, z);
       engines.add(e);
     }
@@ -139,7 +167,7 @@ export function buildBooster(v) {
 
   const downcomer = part('booster-downcomer', { internal: true, explode: new THREE.Vector3(0, 2, 0) });
   {
-    const tube = cylinder(0.62, 0.62, ch4H + 2.4, MATERIALS.plumbing(), { open: false });
+    const tube = cylinder(0.62, 0.62, ch4H + 2.4, pipe, { open: false, segments: 24 });
     tube.position.y = tankBottom + (ch4H + 2.4) / 2 - 1.2;
     downcomer.add(tube);
   }
@@ -171,12 +199,14 @@ export function buildBooster(v) {
     const p = part('catch-fittings', {
       explode: new THREE.Vector3(Math.cos(a) * 5, 0, Math.sin(a) * 5),
     });
-    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 1.5, 16), dark);
-    pin.rotation.z = Math.PI / 2;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5, 1.6), dark);
     const g = new THREE.Group();
-    g.add(pin, base);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 1.5, 18), dark);
+    pin.rotation.z = Math.PI / 2;
     pin.position.x = 0.6;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5, 1.6), dark);
+    const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.4, 0.24), dark);
+    gusset.position.x = 0.1;
+    g.add(pin, base, gusset);
     g.position.set(Math.cos(a) * (R + 0.2), 0, Math.sin(a) * (R + 0.2));
     g.rotation.y = -a;
     p.position.y = H - 8.6;
@@ -207,9 +237,9 @@ export function buildBooster(v) {
       const s = new THREE.Mesh(new THREE.BoxGeometry(0.24, ventH, integrated ? 0.32 : 0.42), dark);
       s.position.set(x, hotStageBottom + ventH / 2, z);
       s.rotation.y = -a;
+      s.castShadow = true;
       hot.add(s);
       if (integrated) {
-        // diagonal lattice members between the verticals
         const d = new THREE.Mesh(new THREE.BoxGeometry(0.18, ventH * 1.05, 0.16), dark);
         d.position.set(x, hotStageBottom + ventH / 2, z);
         d.rotation.set(0, -a, 0.42);
@@ -224,9 +254,17 @@ export function buildBooster(v) {
   }
   root.add(hot);
 
+  /* -------------------------------------------------------------- frost --- */
+  const frost = new THREE.Group();
+  frost.name = 'booster-frost';
+  frost.add(frostBands(tankBottom - 0.8, ch4Top + 0.5, makeFrost, { arc: ARC }));
+  frost.add(frostBands(ch4Top + 0.5, loxTop + 1.2, makeFrost, { arc: ARC, bands: 5 }));
+  root.add(frost);
+
   root.userData.top = H;
   root.userData.height = H;
   root.userData.engineExitY = 0.35;
   root.userData.engineGroup = engines;
+  root.userData.frost = frost;
   return root;
 }

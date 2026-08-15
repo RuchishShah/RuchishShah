@@ -202,6 +202,16 @@ export function createUI(handlers) {
          <li><strong>Exploded</strong> pulls every assembly apart along its mounting axis.</li>
          <li><strong>Hot-stage separation</strong> plays the staging event: the ship lights its
              engines while still attached and flies off the booster.</li>
+         <li><strong>Cryo frost</strong> shows the rime that forms wherever cryogenic propellant
+             touches the wall — so the frost line is also a readout of where each tank sits.</li>
+       </ul>
+       <h3>Rendering</h3>
+       <ul>
+         <li><strong>Light</strong> moves the sun. The sky is a physical scattering model, and it
+             is what the stainless steel reflects, so the time of day changes the whole look.</li>
+         <li><strong>Quality</strong> trades detail for frame rate: mesh density, texture size,
+             shadow resolution, ambient occlusion and bloom. It starts on a tier picked from your
+             device, and switching rebuilds the model.</li>
        </ul>
        <h3>Keyboard</h3>
        ${VIEWS.map((v) => keyRow(v.key, v.label)).join('')}
@@ -209,6 +219,7 @@ export function createUI(handlers) {
        ${keyRow('E', 'Toggle exploded view')}
        ${keyRow('L', 'Toggle labels')}
        ${keyRow('F', 'Toggle engines lit')}
+       ${keyRow('G', 'Toggle cryo frost')}
        ${keyRow('Space', 'Play separation')}
        ${keyRow('Esc', 'Deselect')}
        <h3>Accuracy</h3>

@@ -1,9 +1,32 @@
 import * as THREE from 'three';
 import { createViewer } from './scene.js';
 import { buildStack } from './model/stack.js';
-import { setCutaway, attachClipping } from './model/materials.js';
+import {
+  setCutaway,
+  attachClipping,
+  buildTextures,
+  setTextureQuality,
+} from './model/materials.js';
 import { createUI } from './ui.js';
 import { VERSIONS, DEFAULT_VERSION, PART_BY_ID } from './data/vehicle.js';
+import { quality, setQuality, detectQuality, TIERS } from './quality.js';
+import { TIME_PRESETS, DEFAULT_PRESET } from './environment.js';
+
+/** Give the browser two frames so the loading overlay is on screen. */
+const paint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+const loadingNote = document.querySelector('#loading p');
+const say = async (msg) => {
+  if (loadingNote) loadingNote.textContent = msg;
+  await paint();
+};
+
+await say('Generating surface textures…');
+setQuality(detectQuality());
+setTextureQuality(quality.texture);
+buildTextures();
+
+await say('Building the vehicle…');
 
 const viewport = document.getElementById('viewport');
 const viewer = createViewer(viewport);
@@ -57,15 +80,16 @@ function rebuild() {
   stack = buildStack(version);
   viewer.scene.add(stack.root);
 
-  viewer.sun.target.position.set(0, stack.stackHeight * 0.45, 0);
-  viewer.sun.target.updateMatrixWorld();
+  viewer.environment.frameShadows(stack.stackHeight * 0.45, stack.stackHeight * 0.75);
 
   buildLabels();
   applyExplode(state.explode);
   applyCutaway(state.cutaway);
   stack.setPlumes(document.getElementById('tg-engines').checked);
   stack.setLiftoff(liftoff);
+  stack.setFrost(document.getElementById('tg-frost').checked);
   stack.scaleRef.visible = document.getElementById('tg-scale').checked;
+  viewer.grid.visible = document.getElementById('tg-scale').checked;
   stack.setSeparation(state.separation);
 
   if (keep && stack.index.has(keep)) applyHighlight(keep);
@@ -201,7 +225,7 @@ function focusOnPart(id) {
   for (const g of entry.groups) box.expandByObject(g);
   const size = box.getSize(new THREE.Vector3());
   // slim parts need extra padding or they fill the frame edge to edge
-  const padding = size.y > 30 ? 1.15 : 2.0;
+  const padding = size.y > 30 ? 1.08 : 1.5;
   viewer.frameBox(box, { padding, elevation: 0.22 });
 }
 
@@ -231,15 +255,15 @@ function applyPreset(id) {
   switch (id) {
     case 'ship':
       box.setFromObject(s);
-      viewer.frameBox(box, { padding: 1.2, elevation: 0.12 });
+      viewer.frameBox(box, { padding: 1.08, elevation: 0.12 });
       break;
     case 'booster':
       box.setFromObject(b);
-      viewer.frameBox(box, { padding: 1.2, elevation: 0.12 });
+      viewer.frameBox(box, { padding: 1.08, elevation: 0.12 });
       break;
     case 'engines': {
       box.setFromObject(b.userData.engineGroup);
-      viewer.frameBox(box, { padding: 1.5, elevation: -0.42 });
+      viewer.frameBox(box, { padding: 1.15, elevation: -0.42 });
       break;
     }
     case 'nose': {
@@ -247,13 +271,13 @@ function applyPreset(id) {
       if (noseEntry) {
         box.makeEmpty();
         for (const g of noseEntry.groups) box.expandByObject(g);
-        viewer.frameBox(box, { padding: 1.7, elevation: 0.2 });
+        viewer.frameBox(box, { padding: 1.25, elevation: 0.2 });
       }
       break;
     }
     default:
-      box.setFromObject(stack.root);
-      viewer.frameBox(box, { padding: 1.12, elevation: 0.16 });
+      stack.contentBox(box);
+      viewer.frameBox(box, { padding: 1.06, elevation: 0.16 });
   }
 }
 
@@ -289,11 +313,11 @@ function playSeparation() {
   document.getElementById('btn-separate').textContent = 'Stop separation';
 
   // frame the whole staging event: booster top through where the ship ends up
-  const box = new THREE.Box3().setFromObject(stack.root);
+  const box = stack.contentBox();
   const mid = stack.booster.userData.top;
   box.min.y = mid - 55;
   box.max.y = mid + stack.ship.userData.height + 46;
-  viewer.frameBox(box, { padding: 1.1, elevation: 0.08 });
+  viewer.frameBox(box, { padding: 1.05, elevation: 0.08 });
 }
 
 /* ----------------------------------------------------------------- HUD ---- */
@@ -309,7 +333,8 @@ function updateReadout() {
   readout.innerHTML =
     `<div><b>${version.short}</b> · ${version.stackHeight} m · ${version.diameter} m dia.</div>` +
     `<div><b>Selected</b> ${escapeHtml(sel)}</div>` +
-    (modes.length ? `<div><b>Mode</b> ${modes.join(' · ')}</div>` : '');
+    (modes.length ? `<div><b>Mode</b> ${modes.join(' · ')}</div>` : '') +
+    `<div><b>Render</b> ${escapeHtml(viewer.environment.preset.label)} · ${escapeHtml(TIERS[quality.id].label)}</div>`;
 }
 
 function escapeHtml(s) {
@@ -373,7 +398,12 @@ tgLabels.addEventListener('change', () => {
   refreshLabels();
 });
 tgEngines.addEventListener('change', () => setEnginesLit(tgEngines.checked));
-tgScale.addEventListener('change', () => (stack.scaleRef.visible = tgScale.checked));
+const tgFrost = document.getElementById('tg-frost');
+tgFrost.addEventListener('change', () => stack.setFrost(tgFrost.checked));
+tgScale.addEventListener('change', () => {
+  stack.scaleRef.visible = tgScale.checked;
+  viewer.grid.visible = tgScale.checked;
+});
 tgSpin.addEventListener('change', () => (viewer.controls.autoRotate = tgSpin.checked));
 viewer.controls.autoRotateSpeed = 0.5;
 
@@ -382,6 +412,54 @@ slExplode.addEventListener('input', () => {
   outExplode.textContent = `${slExplode.value}%`;
   applyExplode(t);
 });
+
+/* ------------------------------------------------- lighting and quality --- */
+
+const selTime = document.getElementById('sel-time');
+for (const p of TIME_PRESETS) {
+  const o = document.createElement('option');
+  o.value = p.id;
+  o.textContent = p.label;
+  selTime.appendChild(o);
+}
+selTime.value = DEFAULT_PRESET;
+selTime.addEventListener('change', () => {
+  viewer.environment.setPreset(selTime.value);
+  updateReadout();
+});
+
+const selQuality = document.getElementById('sel-quality');
+for (const [id, tier] of Object.entries(TIERS)) {
+  const o = document.createElement('option');
+  o.value = id;
+  o.textContent = tier.label;
+  selQuality.appendChild(o);
+}
+selQuality.value = quality.id;
+selQuality.addEventListener('change', async () => {
+  const previousTexture = quality.texture;
+  setQuality(selQuality.value);
+  viewer.applyQuality();
+  // textures and geometry are both baked at the quality in force, so a tier
+  // change means rebuilding them
+  if (quality.texture !== previousTexture) {
+    await showBusy(() => {
+      setTextureQuality(quality.texture);
+      buildTextures();
+    });
+  }
+  rebuild();
+  updateReadout();
+});
+
+/** Run a blocking rebuild with the loading overlay actually painted first. */
+async function showBusy(work) {
+  const el = document.getElementById('loading');
+  el.hidden = false;
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  work();
+  el.hidden = true;
+}
 
 document.getElementById('btn-separate').addEventListener('click', playSeparation);
 
@@ -427,6 +505,10 @@ window.addEventListener('keydown', (e) => {
     case 'f':
       tgEngines.checked = !tgEngines.checked;
       setEnginesLit(tgEngines.checked);
+      break;
+    case 'g':
+      tgFrost.checked = !tgFrost.checked;
+      stack.setFrost(tgFrost.checked);
       break;
     case ' ':
       e.preventDefault();
