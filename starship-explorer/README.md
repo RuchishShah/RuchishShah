@@ -1,5 +1,7 @@
 # Starship Explorer
 
+**[ruchishshah.github.io/starship-explorer](https://ruchishshah.github.io/starship-explorer/)**
+
 An interactive 3D model of SpaceX's **Starship** and **Super Heavy**, built entirely from
 publicly available information. Orbit the stack, click any component to read what it does, slice
 the vehicle open to see the propellant tanks, pull it apart in an exploded view, and compare
@@ -10,13 +12,17 @@ No build step, no bundler, no external services — open `index.html` and it run
 ## Running it
 
 ```bash
+git clone https://github.com/RuchishShah/starship-explorer.git
+cd starship-explorer
+
 # any static file server works; ES modules need http(s), not file://
 python3 -m http.server 8000
-# then open http://localhost:8000/starship-explorer/
+# then open http://localhost:8000/
 ```
 
-To publish it with GitHub Pages, enable Pages for the repository (Settings → Pages → deploy from
-branch) and the app will be served at `https://<user>.github.io/<repo>/starship-explorer/`.
+There is nothing to install and nothing to build. Deployment is a GitHub Actions workflow that
+uploads the repository as-is; set **Settings → Pages → Source** to *GitHub Actions* once and every
+push to `main` publishes.
 
 ## What you can do
 
@@ -64,12 +70,13 @@ generates a plain HTML reference page for every component from the same data, ea
 real text and figures and linking into the 3D view at that part. Run it whenever the data changes:
 
 ```bash
-node tools/build-pages.mjs --base https://your-domain/starship-explorer
+node tools/build-pages.mjs   # defaults to the published base URL
 ```
 
-It writes `parts/`, `sitemap.xml` and `robots.txt`. One caveat: crawlers only honour `robots.txt`
-at an origin root, so while the app lives in a subdirectory the sitemap needs submitting directly
-rather than being discovered.
+It writes `parts/`, `sitemap.xml` and `robots.txt`, and takes `--base <url>` if the site moves.
+One caveat while it is served from `<user>.github.io/starship-explorer/`: crawlers only honour
+`robots.txt` at an origin root, so the sitemap needs submitting to Search Console directly rather
+than being discovered. A custom domain removes that wrinkle.
 
 ## What is modelled
 
@@ -149,6 +156,7 @@ second.
 
 ```
 index.html                 markup, import map, boot guard
+.github/workflows/         GitHub Pages deployment
 styles/main.css            layout and theme
 src/
   main.js                  wiring: picking, selection, modes, animation loop
@@ -171,9 +179,21 @@ vendor/three/              three.js runtime, OrbitControls, CSS2DRenderer, Sky,
                            EffectComposer + GTAO / bloom / output passes
 ```
 
-Adding a part means adding an entry to `data/vehicle.js` and tagging the geometry with the same
-id via `part('my-id')` in a model builder — the list, picking, info panel and labels all key off
-that id.
+## Contributing
+
+Corrections are genuinely welcome — Starship changes between test flights and these figures go
+stale. Every number lives in `src/data/vehicle.js` alongside the prose that explains it, so a fix
+is usually a one-line edit plus a source. Run `node tools/build-pages.mjs` afterwards so the static
+reference pages match.
+
+Adding a component means adding an entry to `src/data/vehicle.js` and tagging the geometry with the
+same id via `part('my-id')` in a model builder — the list, picking, info panel, labels and the
+generated page all key off that id.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE). three.js is vendored under `vendor/three/` and is also MIT.
+Not affiliated with or endorsed by SpaceX.
 
 ## Browser support
 
