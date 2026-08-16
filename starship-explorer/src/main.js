@@ -11,6 +11,10 @@ import { createUI } from './ui.js';
 import { VERSIONS, DEFAULT_VERSION, PART_BY_ID } from './data/vehicle.js';
 import { quality, setQuality, detectQuality, TIERS } from './quality.js';
 import { TIME_PRESETS, DEFAULT_PRESET } from './environment.js';
+import { readState, syncUrl, buildUrl } from './permalink.js';
+
+const urlState = readState();
+const URL_DEFAULTS = { version: DEFAULT_VERSION, light: DEFAULT_PRESET };
 
 /** Give the browser two frames so the loading overlay is on screen. */
 const paint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -22,7 +26,7 @@ const say = async (msg) => {
 };
 
 await say('Generating surface textures…');
-setQuality(detectQuality());
+setQuality(TIERS[urlState.quality] ? urlState.quality : detectQuality());
 setTextureQuality(quality.texture);
 buildTextures();
 
@@ -323,10 +327,52 @@ function playSeparation() {
   viewer.frameBox(box, { padding: 1.05, elevation: 0.08 });
 }
 
+/* ---------------------------------------------------------------- embed --- */
+
+function updateEmbedTitle() {
+  if (!urlState.embed) return;
+  const el = document.getElementById('embed-title');
+  const link = document.getElementById('embed-link');
+  const part = state.selected ? PART_BY_ID[state.selected] : null;
+  el.textContent = part
+    ? `${ui.resolveLabel(part, version)} — Starship ${version.short}`
+    : `Starship / Super Heavy — ${version.name}`;
+  link.href = buildUrl({ ...currentState(), embed: false }, URL_DEFAULTS);
+}
+
+/* ------------------------------------------------------------ permalink --- */
+
+/** The shareable state of the viewer, as the URL will encode it. */
+function currentState({ camera = true } = {}) {
+  return {
+    version: state.versionId,
+    part: state.selected || undefined,
+    light: selTime?.value,
+    quality: quality.id === detectQuality() ? undefined : quality.id,
+    cutaway: state.cutaway,
+    labels: state.labels,
+    frost: tgFrost?.checked ?? true,
+    engines: tgEngines?.checked ?? false,
+    explode: state.explode,
+    embed: urlState.embed,
+    cam: camera ? viewer.getCamera() : undefined,
+  };
+}
+
+let urlReady = false;
+
+/** Keep the address bar in step, minus the camera — that changes every frame. */
+function pushUrl() {
+  if (!urlReady) return;
+  syncUrl(currentState({ camera: false }), URL_DEFAULTS);
+}
+
 /* ----------------------------------------------------------------- HUD ---- */
 
 const readout = document.getElementById('readout');
 function updateReadout() {
+  pushUrl();
+  updateEmbedTitle();
   const sel = state.selected ? ui.resolveLabel(PART_BY_ID[state.selected], version) : '—';
   const modes = [
     state.cutaway ? 'cutaway' : null,
@@ -465,6 +511,26 @@ async function showBusy(work) {
   el.hidden = true;
 }
 
+/** Copy a link to exactly what is on screen, camera included. */
+document.getElementById('btn-share').addEventListener('click', async () => {
+  const url = buildUrl(currentState(), URL_DEFAULTS);
+  try {
+    await navigator.clipboard.writeText(url);
+    ui.notify('Link to this exact view copied to the clipboard.');
+  } catch {
+    // clipboard is blocked outside a secure context; show the URL to copy by hand
+    ui.openModal(
+      'Share this view',
+      `<p>Copy this link — it restores the part, the modes and the camera angle.</p>
+       <p><input class="share-input" readonly value="${url.replace(/"/g, '&quot;')}" /></p>
+       <h3>Embed it</h3>
+       <p>Add <code>&amp;embed=1</code> to drop the interface and leave just the 3D view,
+       ready for an <code>&lt;iframe&gt;</code>.</p>`
+    );
+    document.querySelector('.share-input')?.select();
+  }
+});
+
 document.getElementById('btn-separate').addEventListener('click', playSeparation);
 
 document.getElementById('btn-reset').addEventListener('click', () => {
@@ -592,11 +658,64 @@ function animate() {
 
 /* ------------------------------------------------------------------ boot -- */
 
-setVersion(state.versionId);
+// Restore whatever the URL asked for before the first frame, so a shared link
+// lands on its view rather than animating into it from the default.
+if (urlState.embed) {
+  document.body.dataset.embed = '1';
+  // chrome=0 drops even the caption strip, for rendering share cards
+  document.getElementById('embed-bar').hidden = urlState.chrome === false;
+  if (urlState.chrome === false) {
+    document.querySelector('.hud').style.display = 'none';
+    document.querySelector('.label-layer').style.display = 'none';
+  }
+}
+
+setVersion(VERSIONS[urlState.version] ? urlState.version : DEFAULT_VERSION);
 ui.setActiveVersion(state.versionId);
-ui.showVehicle(version);
-applyPreset('stack');
+
+if (urlState.light && TIME_PRESETS.some((t) => t.id === urlState.light)) {
+  selTime.value = urlState.light;
+  viewer.environment.setPreset(urlState.light);
+}
+selQuality.value = quality.id;
+
+if (urlState.cutaway) {
+  tgCutaway.checked = true;
+  applyCutaway(true);
+}
+if (urlState.labels) {
+  tgLabels.checked = true;
+  state.labels = true;
+}
+if (urlState.frost === false) {
+  tgFrost.checked = false;
+  stack.setFrost(false);
+}
+if (urlState.engines) {
+  tgEngines.checked = true;
+  setEnginesLit(true);
+}
+if (Number.isFinite(urlState.explode) && urlState.explode > 0) {
+  const t = Math.min(100, Math.max(0, urlState.explode));
+  slExplode.value = String(t);
+  outExplode.textContent = `${Math.round(t)}%`;
+  applyExplode(t / 100);
+}
+
+const wantedPart = urlState.part && PART_BY_ID[urlState.part] ? urlState.part : null;
+if (wantedPart) selectPart(wantedPart, { focus: !urlState.cam });
+else ui.showVehicle(version);
+
+if (urlState.cam) viewer.setCamera(urlState.cam);
+else if (!wantedPart) applyPreset('stack');
+
+updateEmbedTitle();
 animate();
+
+// only start writing the URL once the restore is finished, so we never
+// overwrite a shared link with the defaults on the way in
+urlReady = true;
+pushUrl();
 
 document.body.dataset.booted = '1';
 document.getElementById('loading').hidden = true;

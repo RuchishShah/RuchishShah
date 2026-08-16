@@ -294,6 +294,16 @@ export function createUI(handlers) {
        ${keyRow('G', 'Toggle cryo frost')}
        ${keyRow('Space', 'Play separation')}
        ${keyRow('Esc', 'Deselect')}
+       <h3>Sharing and embedding</h3>
+       <ul>
+         <li><strong>Share view</strong> copies a link that restores the part, the modes
+             <em>and</em> the camera angle, so you can point someone at exactly what you are
+             looking at.</li>
+         <li>Add <code>&amp;embed=1</code> to any link to drop the interface and leave just the
+             3D view — ready to drop into an <code>&lt;iframe&gt;</code> on your own page.</li>
+         <li>Every component also has a plain reference page under <code>/parts/</code>, with the
+             same text and figures, readable without WebGL.</li>
+       </ul>
        <h3>Accuracy</h3>
        <p>The geometry is modelled procedurally from published dimensions, photographs and
        official renders. It is a faithful schematic, not an engineering drawing — proportions of

@@ -351,6 +351,35 @@ export function createViewer(container) {
       tweenScale = s;
     },
 
+    /** Camera as shareable spherical coordinates about the orbit target. */
+    getCamera() {
+      const dx = camera.position.x - controls.target.x;
+      const dy = camera.position.y - controls.target.y;
+      const dz = camera.position.z - controls.target.z;
+      const distance = Math.hypot(dx, dy, dz);
+      return {
+        azimuth: Math.atan2(dz, dx),
+        elevation: Math.asin(distance ? dy / distance : 0),
+        distance,
+        targetY: controls.target.y,
+      };
+    },
+
+    /** Restore a camera from those coordinates, without animating. */
+    setCamera({ azimuth, elevation, distance, targetY }) {
+      tween = null;
+      lastFrame = null;
+      const d = THREE.MathUtils.clamp(distance, controls.minDistance, controls.maxDistance);
+      controls.target.set(0, targetY, 0);
+      camera.position.set(
+        Math.cos(azimuth) * Math.cos(elevation) * d,
+        targetY + Math.sin(elevation) * d,
+        Math.sin(azimuth) * Math.cos(elevation) * d
+      );
+      camera.lookAt(controls.target);
+      controls.update();
+    },
+
     /** Re-read the quality tier: pixel ratio, shadow map, post-effect chain. */
     applyQuality() {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.maxPixelRatio));

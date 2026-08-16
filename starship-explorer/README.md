@@ -34,6 +34,42 @@ branch) and the app will be served at `https://<user>.github.io/<repo>/starship-
 | **Quality** | Ultra / High / Balanced / Fast — mesh density, texture size, shadows, AO, bloom. Auto-picked from your device. |
 | **Labels** (`L`), **Engines lit** (`F`), **Scale ref** | 1.8 m human figure and a measurement grid. |
 | **Keyboard** | Tab to the component list, then `↑` `↓` `Home` `End` to walk every part with the camera following. |
+| **Share view** | Copies a link that restores the part, the modes and the camera angle. |
+
+## Sharing, embedding and being findable
+
+Every view has an address. The part, the modes, the light and the camera are all encoded in the
+query string and kept current as you explore, so a screenshot someone posts can carry a link back
+to the exact thing they were looking at:
+
+```
+?v=v3&part=grid-fins&cut=1&light=golden&cam=0.86,0.22,180,62
+```
+
+Only non-default values are written, so ordinary links stay short and readable.
+
+**Embed it.** Add `embed=1` to strip the interface down to the 3D view plus a caption strip that
+names what is on screen and links back to the full app — ready for an `<iframe>` in a blog post or
+lesson. `chrome=0` removes even that, which is how the link-preview cards in `share/` are rendered
+from the app itself.
+
+```html
+<iframe src="https://…/starship-explorer/?embed=1&part=hot-stage&cut=1"
+        width="100%" height="520" style="border:0" loading="lazy"></iframe>
+```
+
+**Be findable.** A `<canvas>` is invisible to search engines — nothing inside the 3D view could
+ever be found by someone searching for "starship hot stage ring". So `tools/build-pages.mjs`
+generates a plain HTML reference page for every component from the same data, each carrying the
+real text and figures and linking into the 3D view at that part. Run it whenever the data changes:
+
+```bash
+node tools/build-pages.mjs --base https://your-domain/starship-explorer
+```
+
+It writes `parts/`, `sitemap.xml` and `robots.txt`. One caveat: crawlers only honour `robots.txt`
+at an origin root, so while the app lives in a subdirectory the sitemap needs submitting directly
+rather than being discovered.
 
 ## What is modelled
 
@@ -127,6 +163,10 @@ src/
     booster.js             Super Heavy
     ship.js                Starship upper stage
     stack.js               assembly, part index, explode / separation / plumes
+  permalink.js             URL state: read, serialise, sync
+parts/                     generated reference pages (build-pages.mjs)
+share/                     generated link-preview cards
+tools/build-pages.mjs      static page + sitemap generator
 vendor/three/              three.js runtime, OrbitControls, CSS2DRenderer, Sky,
                            EffectComposer + GTAO / bloom / output passes
 ```
